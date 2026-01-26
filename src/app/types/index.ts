@@ -1,18 +1,49 @@
 // User Roles
 export type UserRole = 'sales' | 'admin' | 'teknisi' | 'superadmin';
 
-// User Type
+// User Type (matches API response)
 export interface User {
-  id: string;
+  id: number;
   username: string;
-  name: string;
-  role: UserRole;
   email: string;
+  nama_lengkap: string;
+  status: 'active' | 'inactive';
+  roles: string[];
+  permissions: string[];
+  // Legacy field for backward compatibility in UI
+  name?: string;
+  role?: UserRole;
   avatar?: string;
+  last_login_at?: string;
+  last_login_ip?: string;
+}
+
+// API Request/Response Types
+export interface LoginRequest {
+  login: string;
+  password: string;
+  remember?: boolean;
+}
+
+export interface LoginResponse {
+  message: string;
+  token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface MeResponse {
+  user: User;
+}
+
+export interface ApiErrorResponse {
+  message: string;
+  errors?: Record<string, string[]>;
 }
 
 // Submission Status
-export type SubmissionStatus = 
+export type SubmissionStatus =
   | 'draft'
   | 'submitted'
   | 'pending_validation'

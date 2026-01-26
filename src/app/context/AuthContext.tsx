@@ -1,87 +1,133 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, UserRole } from '../types';
+import type { User, UserRole } from '../types';
+import { authService } from '../lib/authService';
+import { hasToken, removeToken } from '../lib/api';
+
+// Storage key for user data
+const USER_KEY = 'auth_user';
 
 interface AuthContextType {
   user: User | null;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string, remember?: boolean) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   isAuthenticated: boolean;
+  isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Mock users for demo
-const mockUsers: Record<string, { password: string; user: User }> = {
-  sales: {
-    password: 'sales123',
-    user: {
-      id: '1',
-      username: 'sales',
-      name: 'Budi Santoso',
-      role: 'sales',
-      email: 'sales@company.com',
-    },
-  },
-  admin: {
-    password: 'admin123',
-    user: {
-      id: '2',
-      username: 'admin',
-      name: 'Siti Aminah',
-      role: 'admin',
-      email: 'admin@company.com',
-    },
-  },
-  teknisi: {
-    password: 'teknisi123',
-    user: {
-      id: '3',
-      username: 'teknisi',
-      name: 'Ahmad Rifai',
-      role: 'teknisi',
-      email: 'teknisi@company.com',
-    },
-  },
-  superadmin: {
-    password: 'super123',
-    user: {
-      id: '4',
-      username: 'superadmin',
-      name: 'Dewi Lestari',
-      role: 'superadmin',
-      email: 'superadmin@company.com',
-    },
-  },
+/**
+ * Normalize user data from API to include legacy fields for UI compatibility
+ */
+const normalizeUser = (apiUser: User): User => {
+  // Determine role from roles array or fallback
+  let role: UserRole = 'sales';
+  if (apiUser.roles && apiUser.roles.length > 0) {
+    const roleStr = apiUser.roles[0].toLowerCase();
+    if (roleStr.includes('superadmin') || roleStr.includes('super')) {
+      role = 'superadmin';
+    } else if (roleStr.includes('admin')) {
+      role = 'admin';
+    } else if (roleStr.includes('teknisi') || roleStr.includes('technician')) {
+      role = 'teknisi';
+    } else {
+      role = 'sales';
+    }
+  }
+
+  return {
+    ...apiUser,
+    name: apiUser.nama_lengkap || apiUser.username,
+    role: role,
+  };
+};
+
+/**
+ * Get stored user from localStorage
+ */
+const getStoredUser = (): User | null => {
+  try {
+    const stored = localStorage.getItem(USER_KEY);
+    if (stored) {
+      return JSON.parse(stored);
+    }
+  } catch (error) {
+    console.error('Failed to parse stored user:', error);
+  }
+  return null;
+};
+
+/**
+ * Store user in localStorage
+ */
+const storeUser = (user: User): void => {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+};
+
+/**
+ * Remove user from localStorage
+ */
+const removeStoredUser = (): void => {
+  localStorage.removeItem(USER_KEY);
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
+  // Check for existing session on mount
   useEffect(() => {
-    // Check localStorage for saved user
-    const savedUser = localStorage.getItem('user');
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
+    const checkSession = () => {
+      // Only restore if we have both token and user data
+      if (hasToken()) {
+        const storedUser = getStoredUser();
+        if (storedUser) {
+          setUser(storedUser);
+        } else {
+          // Token exists but no user data - clear token
+          removeToken();
+        }
+      }
+      setIsLoading(false);
+    };
+
+    checkSession();
   }, []);
 
-  const login = async (username: string, password: string): Promise<boolean> => {
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 500));
+  const login = async (
+    username: string,
+    password: string,
+    remember: boolean = false
+  ): Promise<{ success: boolean; error?: string }> => {
+    const result = await authService.login(username, password, remember);
 
-    const mockUser = mockUsers[username.toLowerCase()];
-    if (mockUser && mockUser.password === password) {
-      setUser(mockUser.user);
-      localStorage.setItem('user', JSON.stringify(mockUser.user));
-      return true;
+    if (result.success && result.user) {
+      const normalizedUser = normalizeUser(result.user);
+      setUser(normalizedUser);
+      storeUser(normalizedUser); // Store user in localStorage
+      return { success: true };
     }
-    return false;
+
+    return {
+      success: false,
+      error: result.error || 'Login gagal. Silakan coba lagi.',
+    };
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await authService.logout();
     setUser(null);
-    localStorage.removeItem('user');
+    removeStoredUser(); // Clear user from localStorage
   };
+
+  // Show loading state while checking session
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
+      </div>
+    );
+  }
 
   return (
     <AuthContext.Provider
@@ -90,6 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         isAuthenticated: !!user,
+        isLoading,
       }}
     >
       {children}

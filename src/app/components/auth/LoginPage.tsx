@@ -20,10 +20,10 @@ export const LoginPage = () => {
     setError('');
     setLoading(true);
 
-    const success = await login(username, password);
+    const result = await login(username, password, rememberMe);
 
-    if (!success) {
-      setError('Username atau password salah. Silakan coba lagi.');
+    if (!result.success) {
+      setError(result.error || 'Username atau password salah. Silakan coba lagi.');
       setLoading(false);
     }
   };
@@ -53,16 +53,13 @@ export const LoginPage = () => {
             </p>
           </div>
 
-          {/* Demo Accounts Info */}
+          {/* Demo Accounts Info - can be removed in production */}
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-2">
             <p className="text-sm" style={{ color: '#1f2937' }}>
               Akun Demo:
             </p>
             <div className="text-xs space-y-1" style={{ color: '#6b7280' }}>
-              <p><strong>Sales:</strong> sales / sales123</p>
-              <p><strong>Admin:</strong> admin / admin123</p>
-              <p><strong>Teknisi:</strong> teknisi / teknisi123</p>
-              <p><strong>Superadmin:</strong> superadmin / super123</p>
+              <p><strong>Sales:</strong> sales1 / password123</p>
             </div>
           </div>
 
